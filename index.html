@@ -1,0 +1,310 @@
+
+<!DOCTYPE html>
+<html lang="ja" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Daily Tasks</title>
+  
+  <!-- Fonts & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: '#34C759',
+            iosBlue: '#007AFF',
+            iosRed: '#FF3B30',
+            bgLight: '#F2F2F7',
+            bgDark: '#000000',
+            cardLight: '#FFFFFF',
+            cardDark: '#1C1C1E',
+            sepLight: '#C6C6C8',
+            sepDark: '#38383A'
+          },
+          fontFamily: { sans: ['Manrope', 'system-ui', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --sat: env(safe-area-inset-top);
+      --sab: env(safe-area-inset-bottom);
+    }
+    body { 
+      -webkit-font-smoothing: antialiased; 
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      background: linear-gradient(135deg, #e2e2e7 0%, #d1d1d6 100%);
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+    }
+    .dark body {
+      background: linear-gradient(135deg, #000000 0%, #1c1c1e 100%);
+    }
+    
+    /* スクロールバーを非表示にしつつスクロール可能に */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    
+    .device-shadow {
+      box-shadow: 0 50px 100px -20px rgba(0,0,0,0.25), 0 30px 60px -30px rgba(0,0,0,0.3);
+    }
+
+    .strikethrough-container {
+      position: relative;
+      display: inline-block;
+    }
+    .strikethrough-container::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 52%;
+      width: 0;
+      height: 1.5px;
+      background: currentColor;
+      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      opacity: 0.8;
+    }
+    .completed .strikethrough-container::after {
+      width: 100%;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .task-item { animation: fadeIn 0.3s ease-out forwards; }
+  </style>
+
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "react": "https://esm.sh/react@19.2.3",
+      "react-dom/client": "https://esm.sh/react-dom@19.2.3/client"
+    }
+  }
+  </script>
+</head>
+<body class="overflow-hidden p-0 sm:p-4 md:p-8">
+  <div id="root" class="w-full h-full flex items-center justify-center"></div>
+
+  <script type="text/babel" data-type="module">
+    import React, { useState, useEffect, useRef } from 'react';
+    import { createRoot } from 'react-dom/client';
+
+    const App = () => {
+      const [tasks, setTasks] = useState(() => {
+        const saved = localStorage.getItem('daily-tasks-minimal-v5');
+        return saved ? JSON.parse(saved) : [
+          { id: 1, text: '朝のルーティン', done: false },
+          { id: 2, text: '読書 30分', done: true },
+          { id: 3, text: 'メールチェック', done: false }
+        ];
+      });
+      const [isEditMode, setIsEditMode] = useState(false);
+      const [isAdding, setIsAdding] = useState(false);
+      const [newTaskText, setNewTaskText] = useState('');
+      const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'));
+      const addInputRef = useRef(null);
+
+      useEffect(() => {
+        localStorage.setItem('daily-tasks-minimal-v5', JSON.stringify(tasks));
+      }, [tasks]);
+
+      useEffect(() => {
+        if (isAdding && addInputRef.current) {
+          addInputRef.current.focus();
+        }
+      }, [isAdding]);
+
+      const toggleTheme = () => {
+        setIsDark(prev => {
+          const next = !prev;
+          if (next) document.documentElement.classList.add('dark');
+          else document.documentElement.classList.remove('dark');
+          return next;
+        });
+      };
+
+      const handleConfirmAdd = () => {
+        if (newTaskText.trim()) {
+          const newTask = { id: Date.now(), text: newTaskText, done: false };
+          setTasks([newTask, ...tasks]);
+        }
+        setNewTaskText('');
+        setIsAdding(false);
+      };
+
+      const handleResetStatus = () => {
+        if (confirm('すべてのチェックを外してリセットしますか？')) {
+          setTasks(tasks.map(t => ({ ...t, done: false })));
+        }
+      };
+
+      const toggleTask = (id) => {
+        if (isEditMode) return;
+        setTasks(tasks.map(t => t.id === id ? { ...t, done: !t.done } : t));
+      };
+
+      const deleteTask = (id) => {
+        setTasks(tasks.filter(t => t.id !== id));
+      };
+
+      const updateTaskText = (id, text) => {
+        setTasks(tasks.map(t => t.id === id ? { ...t, text } : t));
+      };
+
+      return (
+        <div className="w-full h-full max-w-md bg-cardLight dark:bg-cardDark flex flex-col sm:rounded-[3.5rem] device-shadow overflow-hidden transition-all duration-500 relative sm:max-h-[850px] sm:h-[90vh]">
+          
+          {/* iOS Status Bar Spacer */}
+          <div className="h-[var(--sat,12px)] min-h-[12px] shrink-0"></div>
+
+          {/* Minimal Header */}
+          <header className="px-6 pt-4 pb-2 flex justify-end items-center shrink-0 space-x-3">
+            <button 
+              onClick={toggleTheme}
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 active:scale-90 transition-all"
+            >
+              <span className="material-symbols-outlined text-[20px]">
+                {isDark ? 'light_mode' : 'dark_mode'}
+              </span>
+            </button>
+            <button 
+              onClick={() => {
+                setIsEditMode(!isEditMode);
+                setIsAdding(false);
+              }}
+              className={`font-bold text-lg px-4 py-1.5 rounded-full transition-all active:scale-95 ${isEditMode ? 'bg-primary text-white shadow-md shadow-primary/20' : 'text-primary hover:bg-primary/10'}`}
+            >
+              {isEditMode ? 'Done' : 'Edit'}
+            </button>
+          </header>
+
+          {/* List Body - Ensure scrolling is enabled */}
+          <main className="flex-1 overflow-y-auto no-scrollbar px-6 py-2 scrolling-touch">
+            
+            {/* Top Add Button Area (Edit Mode Only) */}
+            {isEditMode && (
+              <div className="mb-4 sticky top-0 z-10 py-1 bg-cardLight/80 dark:bg-cardDark/80 backdrop-blur-md">
+                {!isAdding ? (
+                  <button 
+                    onClick={() => setIsAdding(true)}
+                    className="w-full flex items-center justify-center space-x-2 bg-slate-100 dark:bg-white/5 text-primary font-bold py-4 rounded-2xl active:scale-[0.98] transition-all hover:bg-slate-200 dark:hover:bg-white/10"
+                  >
+                    <span className="material-symbols-outlined font-bold">add</span>
+                    <span>Add New Task</span>
+                  </button>
+                ) : (
+                  <div className="bg-white dark:bg-[#2C2C2E] p-4 rounded-2xl shadow-xl border-2 border-primary flex items-center space-x-3 animate-in">
+                    <input 
+                      ref={addInputRef}
+                      type="text"
+                      value={newTaskText}
+                      onChange={(e) => setNewTaskText(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleConfirmAdd()}
+                      className="flex-1 bg-transparent border-none focus:ring-0 p-0 text-[17px] dark:text-white font-bold placeholder:text-slate-300 dark:placeholder:text-slate-600"
+                      placeholder="Task name..."
+                    />
+                    <button 
+                      onClick={handleConfirmAdd}
+                      className="bg-primary text-white px-5 py-2 rounded-xl font-bold active:scale-90 transition-all shadow-md shadow-primary/20"
+                    >
+                      OK
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              {tasks.length === 0 && !isAdding ? (
+                <div className="py-32 text-center opacity-10 flex flex-col items-center select-none">
+                  <span className="material-symbols-outlined text-8xl">inventory_2</span>
+                  <p className="mt-4 text-xl font-bold italic tracking-tighter">List is empty</p>
+                </div>
+              ) : (
+                tasks.map((task) => (
+                  <div 
+                    key={task.id} 
+                    onClick={() => toggleTask(task.id)}
+                    className={`task-item group flex items-center p-5 rounded-2xl transition-all duration-300 cursor-pointer border border-transparent
+                      ${task.done && !isEditMode ? 'bg-slate-100/50 dark:bg-white/5 opacity-20 scale-[0.98]' : 'bg-white dark:bg-[#2C2C2E] shadow-sm hover:shadow-md dark:shadow-none active:scale-[0.98]'}
+                      ${isEditMode ? 'cursor-default opacity-100 scale-100' : ''}
+                      ${task.done ? 'completed' : ''}
+                    `}
+                  >
+                    {isEditMode ? (
+                      <div className="flex items-center w-full space-x-4">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); deleteTask(task.id); }} 
+                          className="text-iosRed flex-shrink-0 transition-transform active:scale-75"
+                        >
+                          <span className="material-symbols-outlined fill-1 text-[28px]">remove_circle</span>
+                        </button>
+                        <input 
+                          type="text"
+                          value={task.text}
+                          onChange={(e) => updateTaskText(task.id, e.target.value)}
+                          className="flex-1 bg-transparent border-none focus:ring-0 p-0 text-[17px] dark:text-white font-bold"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex items-center w-full">
+                        <span className={`text-[17px] font-bold transition-all duration-500 truncate strikethrough-container
+                          ${task.done ? 'text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}
+                        `}>
+                          {task.text || 'Untitled Task'}
+                        </span>
+                        {task.done && (
+                          <span className="ml-auto material-symbols-outlined text-primary font-bold text-[22px] animate-in slide-in-from-right-2">
+                            check_circle
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Reset All Checkboxes Button (Bottom of list) */}
+            {tasks.length > 0 && (
+              <div className="mt-10 pb-16 flex justify-center">
+                <button 
+                  onClick={handleResetStatus}
+                  className="flex items-center space-x-2 text-primary/40 hover:text-primary font-bold text-xs tracking-widest uppercase transition-all hover:scale-105 active:scale-95 px-4 py-2 rounded-full border border-primary/10 hover:border-primary/30"
+                >
+                  <span className="material-symbols-outlined text-[18px]">restart_alt</span>
+                  <span>Reset Completion</span>
+                </button>
+              </div>
+            )}
+          </main>
+
+          {/* Footer Spacer for iOS Home Indicator */}
+          <div className="h-[var(--sab,24px)] shrink-0 bg-gradient-to-t from-cardLight dark:from-cardDark to-transparent pointer-events-none"></div>
+        </div>
+      );
+    };
+
+    const root = createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
